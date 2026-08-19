@@ -1,47 +1,34 @@
 /**
- * TextChat Plugin
- * Sends/receives chat messages over RTCDataChannel via EventBus.
+ * Text chat plugin.
+ *
+ * Carries chat messages peer-to-peer over the RTCDataChannel — the signaling
+ * server never sees message content, and no database stores it.
  */
-const chatPlugin = {
+
+import { BUS, DATA_CHANNEL_MESSAGE_TYPES } from '../constants/events';
+import { createDataChannelPlugin } from './createDataChannelPlugin';
+
+/**
+ * @typedef {object} ChatSendIntent
+ * @property {string} text
+ * @property {string} senderName
+ */
+
+const chatPlugin = createDataChannelPlugin({
   name: 'textChat',
+  messageType: DATA_CHANNEL_MESSAGE_TYPES.CHAT,
+  sendEvent: BUS.CHAT_SEND,
+  receiveEvent: BUS.CHAT_RECEIVED,
 
-  init(eventBus) {
-    this._eventBus = eventBus;
-
-    this._unsubs = [
-      // UI wants to send a message
-      eventBus.on('chat:send', ({ text, senderName }) => {
-        const msg = {
-          type: 'chat',
-          text,
-          senderName,
-          timestamp: Date.now()
-        };
-        // Send to peers
-        eventBus.emit('datachannel:send', msg);
-        // Also add to local chat history
-        eventBus.emit('chat:received', { ...msg, isLocal: true });
-      }),
-
-      // Incoming datachannel messages — filter for chat type
-      eventBus.on('datachannel:message', (data) => {
-        if (data.type === 'chat') {
-          eventBus.emit('chat:received', {
-            text: data.text,
-            senderName: data.senderName,
-            timestamp: data.timestamp,
-            from: data.from,
-            isLocal: false
-          });
-        }
-      })
-    ];
-  },
-
-  destroy() {
-    this._unsubs?.forEach((u) => u());
-    this._unsubs = null;
-  }
-};
+  /**
+   * @param {ChatSendIntent} intent
+   * @returns {{ text: string, senderName: string, timestamp: number }}
+   */
+  buildMessage: ({ text, senderName }) => ({
+    text,
+    senderName,
+    timestamp: Date.now()
+  })
+});
 
 export default chatPlugin;

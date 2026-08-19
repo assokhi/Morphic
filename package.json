@@ -5,12 +5,17 @@
   "main": "server/index.js",
   "scripts": {
     "start": "node server/index.js",
-    "dev": "concurrently \"node server/index.js\" \"cd client && npx vite --host\"",
+    "dev": "concurrently \"node server/index.js --port 3000\" \"cd client && npx vite --host\"",
     "build": "cd client && npm run build",
-    "postinstall": "cd client && npm install"
+    "postinstall": "cd client && npm install",
+    "test": "node --test server/**/*.test.js client/src/**/*.test.js"
   },
   "dependencies": {
     "express": "^4.21.0",
     "socket.io": "^4.7.5"
+  },
+  "devDependencies": {
+    "concurrently": "^10.0.5",
+    "socket.io-client": "^4.8.3"
   }
 }

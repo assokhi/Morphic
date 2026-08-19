@@ -3,9 +3,11 @@ import { Video, Plus, ArrowRight, AlertCircle } from 'lucide-react';
 import VideoPreview from './VideoPreview';
 import '../styles/JoinScreen.css';
 
-export default function JoinScreen({ localStream, mediaError, roomFull, onJoin }) {
+export default function JoinScreen({ localStream, mediaError, roomFull, initialRoomCode = '', onJoin }) {
   const [name, setName] = useState('');
-  const [roomCode, setRoomCode] = useState('');
+  // Prefilled from a `/room/<id>` deep link. The user still confirms the join,
+  // so their camera preview and name are settled before any peer connects.
+  const [roomCode, setRoomCode] = useState(initialRoomCode);
   const roomInputRef = useRef(null);
 
   function generateRoomId() {
