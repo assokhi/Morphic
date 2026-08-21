@@ -14,6 +14,7 @@ const { config } = require('../config');
 const { logger } = require('../utils/logger');
 const { INBOUND, OUTBOUND } = require('./events');
 const { sanitizeJoinRequest } = require('./validators');
+const { allowJoin } = require('./rateLimiter');
 
 /**
  * Handle a client's request to enter a room.
@@ -25,12 +26,17 @@ const { sanitizeJoinRequest } = require('./validators');
  * @param {unknown} payload Untrusted `room:join` body.
  * @returns {void}
  */
-function handleJoin({ socket, roomManager }, payload) {
+async function handleJoin({ socket, roomManager }, payload) {
   const request = sanitizeJoinRequest(payload);
   if (!request) {
     logger.warn(`Rejected malformed room:join from ${socket.id}`);
     return;
   }
+
+  // Metered before the room is touched, so a flood costs nothing but a counter
+  // increment. Dropped silently for now: reporting it needs a `room:error`
+  // wire event, which lands with the shared event contract (P0.17).
+  if (!(await allowJoin(socket.handshake.address))) return;
 
   const { roomId, displayName } = request;
 

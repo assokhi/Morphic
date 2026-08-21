@@ -11,6 +11,7 @@
 const { logger } = require('../utils/logger');
 const { registerRoomHandlers } = require('./roomHandlers');
 const { registerSignalHandlers } = require('./signalHandlers');
+const { releaseSocket } = require('./rateLimiter');
 
 /** Handler groups applied to every connection, in order. */
 const HANDLER_GROUPS = [registerRoomHandlers, registerSignalHandlers];
@@ -29,6 +30,10 @@ function attachSignaling(io, roomManager) {
     /** Per-connection context handed to every handler group. */
     const ctx = { io, socket, roomManager };
     for (const register of HANDLER_GROUPS) register(ctx);
+
+    // Frame counters are per-socket, so they must die with the socket or the
+    // Map grows for the life of the process.
+    socket.on('disconnect', () => releaseSocket(socket.id));
   });
 }
 

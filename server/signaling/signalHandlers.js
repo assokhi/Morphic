@@ -14,6 +14,7 @@
 const { logger } = require('../utils/logger');
 const { INBOUND, OUTBOUND } = require('./events');
 const { validateSdpRelay, validateIceRelay } = require('./validators');
+const { allowSignalFrame } = require('./rateLimiter');
 
 /**
  * Build a listener that validates a relay payload and forwards it to `to`.
@@ -34,6 +35,13 @@ function createRelayHandler({ io, socket, roomManager, outboundEvent, validate }
   return (payload) => {
     const frame = validate(payload);
     if (!frame) return;
+
+    // Synchronous on purpose — an await here could let an answer overtake its
+    // own offer. See `rateLimiter.js`.
+    if (!allowSignalFrame(socket.id)) {
+      logger.warn(`Signal rate limit exceeded for ${socket.id}`);
+      return;
+    }
 
     const { to, ...body } = frame;
 

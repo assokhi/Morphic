@@ -89,6 +89,29 @@ const config = {
     defaultDisplayName: 'Anonymous'
   },
 
+  /**
+   * Abuse limits. Every socket payload is attacker-controlled and free to send,
+   * so both surfaces are metered — see `signaling/rateLimiter.js`.
+   */
+  rateLimit: {
+    /**
+     * Join attempts per IP per minute.
+     *
+     * Deliberately generous. A whole office behind one NAT starting standups at
+     * 09:00 is normal traffic, and room codes are 36^8 ≈ 2.8e12 so this is not
+     * the control that stops guessing — it stops automated resource abuse,
+     * which arrives at thousands per minute, not dozens.
+     */
+    joinPerMinutePerIp: envInt('RATE_LIMIT_JOIN_PER_MIN', 120),
+    /**
+     * Signalling frames per socket per window. Trickle ICE is legitimately
+     * bursty at join — three peers on a multi-homed host can emit ~70 frames
+     * in a couple of seconds — so the budget sits well above real traffic.
+     */
+    signalFramesPerWindow: envInt('RATE_LIMIT_SIGNAL_FRAMES', 200),
+    signalWindowMs: envInt('RATE_LIMIT_SIGNAL_WINDOW_MS', 10_000)
+  },
+
   /** Log verbosity: 'debug' | 'info' | 'warn' | 'error' | 'silent'. */
   logLevel: process.env.LOG_LEVEL || 'info'
 };
