@@ -43,11 +43,18 @@ function envList(name, fallback) {
 }
 
 /**
- * CORS origin for Socket.IO.
- * `*` (the default) allows any origin — fine for LAN/dev, tighten in production
- * by setting CORS_ORIGINS to a comma-separated allowlist.
+ * CORS origin allowlist for Socket.IO.
+ *
+ * Defaults to the local dev origins only. `*` is deliberately NOT the default:
+ * it lets any page on the internet open a socket against this server, and it
+ * becomes unusable the moment credentials are attached. Set CORS_ORIGINS to a
+ * comma-separated allowlist for every other environment; `*` remains available
+ * as an explicit opt-in for throwaway LAN testing.
  */
-const corsOrigins = envList('CORS_ORIGINS', ['*']);
+const corsOrigins = envList('CORS_ORIGINS', [
+  'http://localhost:5173',
+  'http://localhost:3000'
+]);
 
 /** @typedef {typeof config} ServerConfig */
 const config = {
@@ -69,7 +76,12 @@ const config = {
      * practical ceiling before an SFU is required.
      */
     maxSize: envInt('MAX_ROOM_SIZE', 4),
-    /** Room IDs longer than this are truncated. */
+    /**
+     * Room id length bounds. Ids outside this range are *rejected*, not
+     * truncated — see `signaling/validators.js`. The floor keeps codes from
+     * being trivially enumerable; the client generates 8 characters.
+     */
+    minRoomIdLength: envInt('MIN_ROOM_ID_LENGTH', 4),
     maxRoomIdLength: envInt('MAX_ROOM_ID_LENGTH', 50),
     /** Display names longer than this are truncated. */
     maxDisplayNameLength: envInt('MAX_DISPLAY_NAME_LENGTH', 30),

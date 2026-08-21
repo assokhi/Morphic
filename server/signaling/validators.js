@@ -22,19 +22,39 @@ function isNonEmptyString(value) {
 }
 
 /**
+ * Room ids are matched against this, never truncated into it.
+ *
+ * Truncating an over-long id silently maps two different codes onto the same
+ * room, and accepting arbitrary text lets `../`, control characters and unicode
+ * homoglyphs through — all of which matter as soon as the id is used as a Redis
+ * key component or a database lookup.
+ */
+const ROOM_ID_PATTERN = new RegExp(
+  `^[a-z0-9-]{${config.room.minRoomIdLength},${config.room.maxRoomIdLength}}$`
+);
+
+/**
  * Validate and sanitize a `room:join` payload.
+ *
+ * Room ids are case-folded before matching, so `MyRoom` and `myroom` are the
+ * same room rather than two rooms that look identical in the UI. The folded
+ * value is what the server echoes back, keeping every client's copy identical.
  *
  * @param {Partial<JoinRequest>|undefined} payload
  * @returns {SanitizedJoinRequest|null} Sanitized request, or `null` if unusable.
  */
 function sanitizeJoinRequest(payload) {
-  const roomId = payload?.roomId;
-  if (!isNonEmptyString(roomId)) return null;
+  if (!isNonEmptyString(payload?.roomId)) return null;
 
-  const { maxRoomIdLength, maxDisplayNameLength, defaultDisplayName } = config.room;
+  const roomId = payload.roomId.trim().toLowerCase();
+  if (!ROOM_ID_PATTERN.test(roomId)) return null;
+
+  const { maxDisplayNameLength, defaultDisplayName } = config.room;
 
   return {
-    roomId: roomId.slice(0, maxRoomIdLength),
+    roomId,
+    // Display names are cosmetic and never used as a key, so an over-long one is
+    // clamped rather than rejected — a bad name must not block a join.
     displayName: String(payload?.displayName || defaultDisplayName).slice(0, maxDisplayNameLength)
   };
 }

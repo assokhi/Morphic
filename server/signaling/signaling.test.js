@@ -242,4 +242,73 @@ test('signaling server', async (t) => {
     assert.ok(health.rooms >= 1, 'at least the room just joined is counted');
     assert.ok(health.participants >= 1);
   });
+
+  // ─── Security regressions ─────────────────────────────────────────────
+
+  await t.test('a peer in another room cannot be signalled', async () => {
+    const alice = await track(server.url);
+    await joinRoom(alice, 'room-tenant-a', 'Alice');
+    const mallory = await track(server.url);
+    await joinRoom(mallory, 'room-tenant-b', 'Mallory');
+
+    // Mallory knows Alice's socket id but shares no room with her.
+    mallory.emit(INBOUND.SIGNAL_OFFER, { to: alice.id, sdp: { type: 'offer', sdp: 'v=0-hostile' } });
+    mallory.emit(INBOUND.SIGNAL_ICE_CANDIDATE, { to: alice.id, candidate: { candidate: 'candidate:hostile' } });
+
+    await assert.rejects(
+      () => nextEvent(alice, OUTBOUND.SIGNAL_OFFER, 300),
+      /Timed out/,
+      'cross-room signalling must never reach a peer'
+    );
+  });
+
+  await t.test('a socket in no room cannot signal anyone', async () => {
+    const alice = await track(server.url);
+    await joinRoom(alice, 'room-lurker', 'Alice');
+    const lurker = await track(server.url); // connects, never joins
+
+    lurker.emit(INBOUND.SIGNAL_OFFER, { to: alice.id, sdp: { type: 'offer', sdp: 'v=0-lurk' } });
+
+    await assert.rejects(
+      () => nextEvent(alice, OUTBOUND.SIGNAL_OFFER, 300),
+      /Timed out/,
+      'a roomless sender shares "no room" with nobody'
+    );
+  });
+
+  await t.test('room ids are case-folded to one room', async () => {
+    const alice = await track(server.url);
+    const aliceJoin = await joinRoom(alice, 'Room-Case', 'Alice');
+    assert.equal(aliceJoin.roomId, 'room-case', 'server echoes the folded id');
+
+    const bob = await track(server.url);
+    const bobJoin = await joinRoom(bob, 'rOOm-CASE', 'Bob');
+
+    assert.deepEqual(
+      bobJoin.peers.map((p) => p.socketId),
+      [alice.id],
+      'differing case must resolve to the same room, not two look-alike rooms'
+    );
+  });
+
+  await t.test('malformed room ids are rejected, not truncated', async () => {
+    const rejected = [
+      'ab',                              // shorter than minRoomIdLength
+      'room id',                         // whitespace
+      '../etc/passwd',                   // path traversal
+      'room!',                           // punctuation
+      'r'.repeat(config.room.maxRoomIdLength + 1) // over-long: must reject, not slice
+    ];
+
+    for (const roomId of rejected) {
+      const socket = await track(server.url);
+      socket.emit(INBOUND.ROOM_JOIN, { roomId, displayName: 'Probe' });
+
+      await assert.rejects(
+        () => nextEvent(socket, OUTBOUND.ROOM_JOINED, 300),
+        /Timed out/,
+        `"${roomId}" must not be admitted`
+      );
+    }
+  });
 });

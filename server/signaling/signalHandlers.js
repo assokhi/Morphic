@@ -8,31 +8,45 @@
  *
  * @typedef {import('socket.io').Server} IoServer
  * @typedef {import('socket.io').Socket} Socket
+ * @typedef {import('../rooms/roomManager').RoomManager} RoomManager
  */
 
+const { logger } = require('../utils/logger');
 const { INBOUND, OUTBOUND } = require('./events');
 const { validateSdpRelay, validateIceRelay } = require('./validators');
 
 /**
  * Build a listener that validates a relay payload and forwards it to `to`.
  *
- * Both SDP and ICE relays follow the identical shape — validate, re-address,
- * forward — so they share one factory instead of three near-copies.
+ * Both SDP and ICE relays follow the identical shape — validate, authorize,
+ * re-address, forward — so they share one factory instead of three near-copies.
  *
  * @template T
  * @param {object} args
  * @param {IoServer} args.io
  * @param {Socket} args.socket
+ * @param {RoomManager} args.roomManager Used to prove sender and target share a room.
  * @param {string} args.outboundEvent Event name emitted to the destination.
  * @param {(payload: unknown) => (T & { to: string })|null} args.validate
  * @returns {(payload: unknown) => void} Socket.IO listener.
  */
-function createRelayHandler({ io, socket, outboundEvent, validate }) {
+function createRelayHandler({ io, socket, roomManager, outboundEvent, validate }) {
   return (payload) => {
     const frame = validate(payload);
     if (!frame) return;
 
     const { to, ...body } = frame;
+
+    // Authorization, not just validation: `to` is attacker-chosen. Without this
+    // check any connected socket can push offers and ICE candidates at any
+    // other socket on the server, including sockets in rooms it never joined.
+    // A socket in no room has a null room, and null === null must NOT pass.
+    const senderRoom = roomManager.getRoomBySocket(socket.id);
+    if (senderRoom === null || senderRoom !== roomManager.getRoomBySocket(to)) {
+      logger.warn(`Blocked cross-room ${outboundEvent} from ${socket.id} to ${to}`);
+      return;
+    }
+
     io.to(to).emit(outboundEvent, { from: socket.id, ...body });
   };
 }
@@ -40,10 +54,10 @@ function createRelayHandler({ io, socket, outboundEvent, validate }) {
 /**
  * Bind the three WebRTC relay listeners onto a connected socket.
  *
- * @param {{ io: IoServer, socket: Socket }} ctx
+ * @param {{ io: IoServer, socket: Socket, roomManager: RoomManager }} ctx
  * @returns {void}
  */
-function registerSignalHandlers({ io, socket }) {
+function registerSignalHandlers({ io, socket, roomManager }) {
   const relays = [
     { inbound: INBOUND.SIGNAL_OFFER, outbound: OUTBOUND.SIGNAL_OFFER, validate: validateSdpRelay },
     { inbound: INBOUND.SIGNAL_ANSWER, outbound: OUTBOUND.SIGNAL_ANSWER, validate: validateSdpRelay },
@@ -51,7 +65,7 @@ function registerSignalHandlers({ io, socket }) {
   ];
 
   for (const { inbound, outbound, validate } of relays) {
-    socket.on(inbound, createRelayHandler({ io, socket, outboundEvent: outbound, validate }));
+    socket.on(inbound, createRelayHandler({ io, socket, roomManager, outboundEvent: outbound, validate }));
   }
 }
 
