@@ -1,0 +1,84 @@
+/**
+ * Server configuration — the single source of truth for every tunable value.
+ *
+ * Nothing outside this module reads `process.env`. To add a setting: give it a
+ * default here, document the env var in `.env.example`, and import it.
+ */
+
+const path = require('path');
+
+/** Parse an env var as an integer, falling back when unset/invalid. */
+function envInt(name, fallback) {
+  const parsed = Number.parseInt(process.env[name] ?? '', 10);
+  return Number.isFinite(parsed) ? parsed : fallback;
+}
+
+/**
+ * Read `--port <n>` (or `--port=<n>`) from the command line.
+ *
+ * A CLI flag outranks `PORT` so a launcher that sets `PORT` for a *different*
+ * process in the same script cannot steal this server's port. That is exactly
+ * what happens in `npm run dev`, where the tooling sets `PORT` for the Vite
+ * dev server while the signaling server needs its own fixed port.
+ *
+ * @returns {number|null} The requested port, or `null` if the flag is absent.
+ */
+function cliPort() {
+  const args = process.argv.slice(2);
+  const index = args.indexOf('--port');
+  const raw = index !== -1
+    ? args[index + 1]
+    : args.find((arg) => arg.startsWith('--port='))?.split('=')[1];
+
+  const parsed = Number.parseInt(raw ?? '', 10);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+/** Parse a comma-separated env var into a trimmed, non-empty string array. */
+function envList(name, fallback) {
+  const raw = process.env[name];
+  if (!raw) return fallback;
+  const items = raw.split(',').map((s) => s.trim()).filter(Boolean);
+  return items.length > 0 ? items : fallback;
+}
+
+/**
+ * CORS origin for Socket.IO.
+ * `*` (the default) allows any origin — fine for LAN/dev, tighten in production
+ * by setting CORS_ORIGINS to a comma-separated allowlist.
+ */
+const corsOrigins = envList('CORS_ORIGINS', ['*']);
+
+/** @typedef {typeof config} ServerConfig */
+const config = {
+  /** HTTP port the signaling server listens on. Precedence: --port > PORT > 3000. */
+  port: cliPort() ?? envInt('PORT', 3000),
+
+  /** Absolute path to the built client bundle served as static files. */
+  clientDistPath: path.join(__dirname, '..', '..', 'client', 'dist'),
+
+  /** Socket.IO server options, passed verbatim to `new Server()`. */
+  socketIo: {
+    cors: { origin: corsOrigins.length === 1 && corsOrigins[0] === '*' ? '*' : corsOrigins }
+  },
+
+  room: {
+    /**
+     * Max participants per room. Mesh topology means each peer maintains
+     * (N-1) connections, so upload bandwidth scales linearly — 4 is the
+     * practical ceiling before an SFU is required.
+     */
+    maxSize: envInt('MAX_ROOM_SIZE', 4),
+    /** Room IDs longer than this are truncated. */
+    maxRoomIdLength: envInt('MAX_ROOM_ID_LENGTH', 50),
+    /** Display names longer than this are truncated. */
+    maxDisplayNameLength: envInt('MAX_DISPLAY_NAME_LENGTH', 30),
+    /** Display name used when a client sends none. */
+    defaultDisplayName: 'Anonymous'
+  },
+
+  /** Log verbosity: 'debug' | 'info' | 'warn' | 'error' | 'silent'. */
+  logLevel: process.env.LOG_LEVEL || 'info'
+};
+
+module.exports = { config };
