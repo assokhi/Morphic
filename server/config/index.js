@@ -90,6 +90,26 @@ const config = {
   },
 
   /**
+   * ICE configuration served to clients at runtime by `GET /api/ice`.
+   *
+   * TURN_SECRET never leaves this process. It is the long-lived shared secret
+   * coturn uses to recompute credentials (`use-auth-secret`), so putting it in
+   * the client bundle would hand anyone a free relay — which is exactly what
+   * the old build-time `VITE_TURN_*` vars did.
+   */
+  ice: {
+    stunUrls: envList('STUN_URLS', [
+      'stun:stun.l.google.com:19302',
+      'stun:stun1.l.google.com:19302'
+    ]),
+    /** Empty until a TURN server exists; clients then run STUN-only. */
+    turnUrls: envList('TURN_URLS', []),
+    turnSecret: process.env.TURN_SECRET || '',
+    /** Credential lifetime. Must outlive a long call, hence hours not minutes. */
+    turnTtlSeconds: envInt('TURN_TTL_SECONDS', 12 * 3600)
+  },
+
+  /**
    * Abuse limits. Every socket payload is attacker-controlled and free to send,
    * so both surfaces are metered — see `signaling/rateLimiter.js`.
    */

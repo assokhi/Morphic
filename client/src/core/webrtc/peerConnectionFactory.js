@@ -14,6 +14,7 @@
 import eventBus from '../eventBus';
 import { config } from '../../config';
 import { BUS } from '../../constants/events';
+import { getIceServers } from './iceServers';
 
 /** ICE states treated as terminal for a peer connection. */
 const FAILED_ICE_STATES = new Set(['disconnected', 'failed']);
@@ -37,7 +38,7 @@ const FAILED_ICE_STATES = new Set(['disconnected', 'failed']);
  * @returns {RTCPeerConnection} The registered connection.
  */
 export function createPeerConnection({ remoteId, isInitiator, deps }) {
-  const pc = new RTCPeerConnection({ iceServers: config.webrtc.iceServers });
+  const pc = new RTCPeerConnection({ iceServers: getIceServers() });
   deps.peerRegistry.setConnection(remoteId, pc);
 
   attachLocalTracks(pc, remoteId, deps);

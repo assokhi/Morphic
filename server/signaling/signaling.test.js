@@ -243,6 +243,24 @@ test('signaling server', async (t) => {
     assert.ok(health.participants >= 1);
   });
 
+  await t.test('/api/ice serves ICE servers and never caches them', async () => {
+    const res = await fetch(`${server.url}/api/ice`);
+    const body = await res.json();
+
+    assert.equal(res.status, 200);
+    assert.equal(res.headers.get('cache-control'), 'no-store', 'credentials must not be cached');
+    assert.ok(Array.isArray(body.iceServers) && body.iceServers.length > 0);
+    assert.ok(body.iceServers.some((s) => String(s.urls).includes('stun:')), 'STUN is always offered');
+
+    // With no TURN_SECRET configured this must degrade to STUN-only rather
+    // than emitting an entry with an empty credential.
+    for (const entry of body.iceServers) {
+      if (entry.username !== undefined) {
+        assert.ok(entry.credential, 'a TURN entry must carry a real credential');
+      }
+    }
+  });
+
   // ─── Security regressions ─────────────────────────────────────────────
 
   await t.test('a peer in another room cannot be signalled', async () => {

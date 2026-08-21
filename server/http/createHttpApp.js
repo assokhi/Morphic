@@ -10,6 +10,7 @@
 const express = require('express');
 const path = require('path');
 const { config } = require('../config');
+const { buildIceServers } = require('./iceCredentials');
 
 /**
  * Build the Express application.
@@ -25,6 +26,15 @@ function createHttpApp({ roomManager }) {
   // wildcard route cannot swallow it.
   app.get('/healthz', (_req, res) => {
     res.json({ status: 'ok', uptimeSeconds: Math.round(process.uptime()), ...roomManager.getStats() });
+  });
+
+  // Ephemeral ICE/TURN credentials. Minted per request and short-lived, so a
+  // leaked response is worthless within hours and the shared secret never
+  // reaches the browser. Registered before the SPA catch-all.
+  app.get('/api/ice', (_req, res) => {
+    // Never cache: every response carries a distinct, expiring credential.
+    res.set('Cache-Control', 'no-store');
+    res.json(buildIceServers());
   });
 
   // Built React bundle.

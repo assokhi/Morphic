@@ -10,6 +10,7 @@
 import { useEffect, useRef } from 'react';
 import eventBus from '../core/eventBus';
 import signalingClient from '../core/signaling/signalingClient';
+import { ensureIceServers } from '../core/webrtc/iceServers';
 import PluginManager from '../core/pluginManager';
 import { defaultPlugins } from '../plugins';
 
@@ -22,6 +23,10 @@ export function useSessionRuntime(plugins = defaultPlugins) {
 
   useEffect(() => {
     signalingClient.connect();
+
+    // Warm the TURN credentials while the user is still on the join screen, so
+    // the first peer connection does not have to wait on a network round trip.
+    ensureIceServers();
 
     const pluginManager = new PluginManager(eventBus);
     pluginManager.registerAll(pluginsRef.current);

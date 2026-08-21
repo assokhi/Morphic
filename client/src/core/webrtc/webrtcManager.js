@@ -29,6 +29,7 @@ import MediaController from './mediaController';
 import ScreenShareController from './screenShareController';
 import DataChannelHub from './dataChannelHub';
 import { createPeerConnection } from './peerConnectionFactory';
+import { ensureIceServers } from './iceServers';
 
 class WebRTCManager {
   constructor() {
@@ -137,7 +138,13 @@ class WebRTCManager {
    * @param {import('../../types').PeerInfo[]} peers
    * @returns {void}
    */
-  _offerToExistingPeers(peers) {
+  async _offerToExistingPeers(peers) {
+    // TURN credentials arrive over the network, so wait for them before the
+    // first connection is built. Skipping this would silently strand every
+    // participant behind symmetric NAT on a STUN-only configuration — exactly
+    // the case TURN exists to serve.
+    await ensureIceServers();
+
     for (const peer of peers) {
       this._createPeerConnection(peer.socketId, true);
     }
@@ -150,6 +157,9 @@ class WebRTCManager {
    * @returns {Promise<void>}
    */
   async _handleOffer({ from, sdp }) {
+    // Same reason as the initiator path: the answering side needs the relay too.
+    await ensureIceServers();
+
     const pc = this._peerRegistry.getConnection(from) ?? this._createPeerConnection(from, false);
 
     await pc.setRemoteDescription(new RTCSessionDescription(sdp));

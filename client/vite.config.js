@@ -18,6 +18,12 @@ export default defineConfig({
         target: `http://localhost:${SIGNALING_PORT}`,
         ws: true,
         changeOrigin: true
+      },
+      // TURN credentials are minted server-side; without this the dev client
+      // fetches /api/ice from Vite itself and silently falls back to STUN.
+      '/api': {
+        target: `http://localhost:${SIGNALING_PORT}`,
+        changeOrigin: true
       }
     }
   },
